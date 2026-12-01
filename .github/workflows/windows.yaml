@@ -15,6 +15,10 @@ on:
         description: "Build Version (it should match the version in pubspec.yaml)"
         required: true
         default: "1.0.5"
+      mirror_artifacts:
+        description: "GitHub Actions artifact IDs to mirror without rebuilding (space-separated)"
+        required: false
+        type: string
       internal_build:
         type: choice
         description: "Internal Build Type (1 for internal, 0 for external)"
@@ -53,7 +57,55 @@ env:
   WINDOWS_QINIU_MIRROR: "1"
 
 jobs:
+  mirror-artifacts:
+    if: inputs.mirror_artifacts != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      ARTIFACT_IDS: ${{ inputs.mirror_artifacts }}
+      VERSION: ${{ inputs.build_name }}
+      GH_TOKEN: ${{ github.token }}
+      QINIU_AK: ${{ secrets.QINIU_ACCESS_KEY }}
+      QINIU_SK: ${{ secrets.QINIU_SECRET_KEY }}
+    steps:
+      - name: Verify Actions archives and mirror to Qiniu
+        shell: bash
+        run: |
+          artifact_ids_pattern='^[0-9]+( [0-9]+){0,9}$'
+          [[ "$ARTIFACT_IDS" =~ $artifact_ids_pattern ]] || exit 1
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          : "${QINIU_AK:?missing Qiniu access key}" "${QINIU_SK:?missing Qiniu secret key}"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o qshell.tgz \
+            https://github.com/qiniu/qshell/releases/download/v2.19.13/qshell-v2.19.13-linux-amd64.tar.gz
+          mkdir qshell-bin
+          tar -xzf qshell.tgz -C qshell-bin
+          QS=$(find qshell-bin -type f -name 'qshell*' ! -name '*.md5' -print -quit)
+          chmod +x "$QS"
+          "$QS" account "$QINIU_AK" "$QINIU_SK" ponynotes-ci -w >/dev/null
+          for id in $ARTIFACT_IDS; do
+            api="/repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            metadata=$(gh api "$api" --jq '[.name, .digest] | @tsv')
+            IFS=$'\t' read -r name digest <<< "$metadata"
+            prefix="PonyNotes-$VERSION-"
+            [[ "$name" == "$prefix"* ]] || exit 1
+            case "${name#"$prefix"}" in
+              macos-aarch64.dmg|macos-x86_64.dmg|macos-universal.dmg) ;;
+              macos-aarch64.zip|macos-x86_64.zip|macos-universal.zip) ;;
+              windows-x86_64.exe|windows-x86_64.zip|android-arm64.apk|android-universal.apk) ;;
+              *) echo "Unexpected artifact: $name" >&2; exit 1 ;;
+            esac
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+            archive="prefetch_${id}.zip"
+            gh api "$api/zip" > "$archive"
+            printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check -
+            [[ "$(unzip -Z1 "$archive")" == "$name" ]] || exit 1
+            "$QS" rput xiaomabiji "ci-mirror/archives/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/$archive" "$archive"
+          done
+
   build:
+    if: inputs.mirror_artifacts == ''
     env:
       WINDOWS_APP_RELEASE_PATH: frontend\appflowy_flutter\product\${{ inputs.build_name }}\windows
       WINDOWS_ZIP_NAME: PonyNotes-${{ inputs.build_name }}-windows-x86_64.zip
@@ -365,7 +417,7 @@ jobs:
           QSHELL_VER=2.19.13
           curl -sSL -o /tmp/qshell.zip \
             "https://github.com/qiniu/qshell/releases/download/v${QSHELL_VER}/qshell-v${QSHELL_VER}-windows-amd64.zip"
-          mkdir -p /tmp/qshell-bin && cd /tmp/qshell-bin && unzip -o -q /tmp/qshell.zip
+          mkdir -p /tmp/qshell-bin && unzip -o -q /tmp/qshell.zip -d /tmp/qshell-bin
           QS=$(find /tmp/qshell-bin -type f -iname 'qshell*.exe' | head -1)
           "$QS" account "$QINIU_AK" "$QINIU_SK" ponynotes-ci -w >/dev/null
           # WINDOWS_APP_RELEASE_PATH 在 Windows 上是反斜杠路径，Git Bash 里会当转义用；
