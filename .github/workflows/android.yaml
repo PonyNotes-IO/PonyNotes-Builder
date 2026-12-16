@@ -297,6 +297,11 @@ jobs:
           mkdir -p "$CXX_DST" && cp "$CXX_SRC" "$CXX_DST/"
           cd appflowy_flutter
           sed -i 's|https://storage.flutter-io.cn/download.flutter.io|https://storage.googleapis.com/download.flutter.io|' android/build.gradle
+          # Flutter SDK 的独立 Gradle 构建需要从 Maven Central 解析 Kotlin 依赖。
+          FLUTTER_GRADLE_SETTINGS="$FLUTTER_ROOT/packages/flutter_tools/gradle/settings.gradle.kts"
+          if ! grep -q '^pluginManagement {' "$FLUTTER_GRADLE_SETTINGS"; then
+            sed -i '1i pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }' "$FLUTTER_GRADLE_SETTINGS"
+          fi
           sed -i 's|^mediaKitDownloadBaseUrl=.*|mediaKitDownloadBaseUrl=https://github.com|' android/gradle.properties
           flutter build apk --target-platform android-arm64 --build-name ${{ inputs.build_name }} --build-number ${{ inputs.build_number }} --split-debug-info=./debug_info --obfuscate
 
@@ -594,6 +599,11 @@ jobs:
           ls -lh appflowy_flutter/android/app/src/main/jniLibs/*/
           cd appflowy_flutter
           sed -i 's|https://storage.flutter-io.cn/download.flutter.io|https://storage.googleapis.com/download.flutter.io|' android/build.gradle
+          # Flutter SDK 的独立 Gradle 构建需要从 Maven Central 解析 Kotlin 依赖。
+          FLUTTER_GRADLE_SETTINGS="$FLUTTER_ROOT/packages/flutter_tools/gradle/settings.gradle.kts"
+          if ! grep -q '^pluginManagement {' "$FLUTTER_GRADLE_SETTINGS"; then
+            sed -i '1i pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }' "$FLUTTER_GRADLE_SETTINGS"
+          fi
           sed -i 's|^mediaKitDownloadBaseUrl=.*|mediaKitDownloadBaseUrl=https://github.com|' android/gradle.properties
           flutter build apk --target-platform android-arm64,android-arm --build-name ${{ inputs.build_name }} --build-number ${{ inputs.build_number }} --split-debug-info=./debug_info --obfuscate
 
