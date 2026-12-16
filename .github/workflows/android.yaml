@@ -297,6 +297,7 @@ jobs:
           mkdir -p "$CXX_DST" && cp "$CXX_SRC" "$CXX_DST/"
           cd appflowy_flutter
           sed -i 's|https://storage.flutter-io.cn/download.flutter.io|https://storage.googleapis.com/download.flutter.io|' android/build.gradle
+          sed -i 's|^mediaKitDownloadBaseUrl=.*|mediaKitDownloadBaseUrl=https://github.com|' android/gradle.properties
           flutter build apk --target-platform android-arm64 --build-name ${{ inputs.build_name }} --build-number ${{ inputs.build_number }} --split-debug-info=./debug_info --obfuscate
 
       - name: Verify APK native libraries
@@ -593,6 +594,7 @@ jobs:
           ls -lh appflowy_flutter/android/app/src/main/jniLibs/*/
           cd appflowy_flutter
           sed -i 's|https://storage.flutter-io.cn/download.flutter.io|https://storage.googleapis.com/download.flutter.io|' android/build.gradle
+          sed -i 's|^mediaKitDownloadBaseUrl=.*|mediaKitDownloadBaseUrl=https://github.com|' android/gradle.properties
           flutter build apk --target-platform android-arm64,android-arm --build-name ${{ inputs.build_name }} --build-number ${{ inputs.build_number }} --split-debug-info=./debug_info --obfuscate
 
       - name: Verify APK native libraries
