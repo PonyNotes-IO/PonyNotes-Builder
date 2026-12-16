@@ -405,8 +405,15 @@ jobs:
           name: ${{ env.WINDOWS_INSTALLER_NAME }}.exe
           path: ${{ env.WINDOWS_APP_RELEASE_PATH }}\Output\${{ env.WINDOWS_INSTALLER_NAME }}.exe
 
+      - name: Upload ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.WINDOWS_ZIP_NAME }}
+          path: ${{ env.WINDOWS_APP_RELEASE_PATH }}/${{ env.WINDOWS_ZIP_NAME }}
+
       - name: Mirror artifacts to Qiniu
         if: env.WINDOWS_QINIU_MIRROR == '1'
+        continue-on-error: true
         shell: bash
         env:
           QINIU_AK: ${{ secrets.QINIU_ACCESS_KEY }}
@@ -417,9 +424,10 @@ jobs:
             exit 0
           fi
           QSHELL_VER=2.19.13
-          curl -sSL -o /tmp/qshell.zip \
+          curl -fsSL --retry 3 -o /tmp/qshell.zip \
             "https://github.com/qiniu/qshell/releases/download/v${QSHELL_VER}/qshell-v${QSHELL_VER}-windows-amd64.zip"
-          mkdir -p /tmp/qshell-bin && unzip -o -q /tmp/qshell.zip -d /tmp/qshell-bin
+          mkdir -p /tmp/qshell-bin
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w /tmp/qshell.zip)" -C "$(cygpath -w /tmp/qshell-bin)"
           QS=$(find /tmp/qshell-bin -type f -iname 'qshell*.exe' | head -1)
           "$QS" account "$QINIU_AK" "$QINIU_SK" ponynotes-ci -w >/dev/null
           # WINDOWS_APP_RELEASE_PATH 在 Windows 上是反斜杠路径，Git Bash 里会当转义用；
@@ -459,12 +467,6 @@ jobs:
             --data-binary @"$filepath" \
             "${upload_url}?name=${encoded_filename}" \
             --fail-with-body
-
-      - name: Upload ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.WINDOWS_ZIP_NAME }}
-          path: ${{ env.WINDOWS_APP_RELEASE_PATH }}/${{ env.WINDOWS_ZIP_NAME }}
 
       - name: Upload ZIP to Release
         if: inputs.upload_url != ''
