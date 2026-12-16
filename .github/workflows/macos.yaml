@@ -62,6 +62,8 @@ on:
         type: string
 
 env:
+  # 1.2.19 的文档同步恢复需要此版本的 client-api。
+  CLOUD_SDK_REF: "96a0919b41cc8652785802eebc77f4cd1cbd09f1"
   FLUTTER_VERSION: "3.35.0"
   RUST_TOOLCHAIN: "1.91.0"
   RUST_BACKTRACE: "1"
@@ -112,8 +114,8 @@ jobs:
           jq -e '.status == "Accepted"' "$work/notary.json" >/dev/null
 
   x86_64:
-    # 单独补跑时走 Intel 构建机，避开 Apple 芯片构建机容量不足。
-    runs-on: ${{ inputs.arch == 'x86_64' && 'macos-15-intel' || 'macos-15' }}
+    # Intel 包使用 Intel 构建机，减少 Apple 芯片构建机的排队任务。
+    runs-on: macos-15-intel
     # 构建步骤内置 180 分钟 watchdog，job 上限为 200 分钟。
     timeout-minutes: 200
 
@@ -136,7 +138,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: PonyNotes-IO/PonyNotes-Cloud-New
-          ref: main
+          ref: ${{ env.CLOUD_SDK_REF }}
           path: PonyNotes-Cloud-New
           token: ${{ secrets.PRIVATE_REPO_TOKEN }}
           fetch-depth: 1
@@ -598,11 +600,11 @@ jobs:
         run: |
           echo "📦 Downloading PonyNotes-Cloud-New via tarball..."
           TARGET_DIR="${GITHUB_WORKSPACE}/../PonyNotes-Cloud-New"
-          curl -sL https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/refs/heads/main.tar.gz -o /tmp/cloud.tar.gz
-          tar -xzf /tmp/cloud.tar.gz -C /tmp 2>/dev/null || true
-          rm -f /tmp/PonyNotes-Cloud-New-main/nginx.conf
-          rm -rf /tmp/PonyNotes-Cloud-New-main/nginx
-          mv /tmp/PonyNotes-Cloud-New-main "$TARGET_DIR"
+          curl -fsSL --retry 3 "https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/${CLOUD_SDK_REF}.tar.gz" -o /tmp/cloud.tar.gz
+          tar -xzf /tmp/cloud.tar.gz -C /tmp
+          rm -f "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx.conf"
+          rm -rf "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx"
+          mv "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}" "$TARGET_DIR"
           rm /tmp/cloud.tar.gz
           echo "✅ Downloaded to: $TARGET_DIR"
           ls -la "$TARGET_DIR/Cargo.toml"
@@ -1040,11 +1042,11 @@ jobs:
         run: |
           echo "📦 Downloading PonyNotes-Cloud-New via tarball..."
           TARGET_DIR="${GITHUB_WORKSPACE}/../PonyNotes-Cloud-New"
-          curl -sL https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/refs/heads/main.tar.gz -o /tmp/cloud.tar.gz
-          tar -xzf /tmp/cloud.tar.gz -C /tmp 2>/dev/null || true
-          rm -f /tmp/PonyNotes-Cloud-New-main/nginx.conf
-          rm -rf /tmp/PonyNotes-Cloud-New-main/nginx
-          mv /tmp/PonyNotes-Cloud-New-main "$TARGET_DIR"
+          curl -fsSL --retry 3 "https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/${CLOUD_SDK_REF}.tar.gz" -o /tmp/cloud.tar.gz
+          tar -xzf /tmp/cloud.tar.gz -C /tmp
+          rm -f "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx.conf"
+          rm -rf "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx"
+          mv "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}" "$TARGET_DIR"
           rm /tmp/cloud.tar.gz
           echo "✅ Downloaded to: $TARGET_DIR"
           ls -la "$TARGET_DIR/Cargo.toml"

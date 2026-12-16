@@ -74,6 +74,8 @@ on:
         type: string
 
 env:
+  # 1.2.19 的文档同步恢复需要此版本的 client-api。
+  CLOUD_SDK_REF: "96a0919b41cc8652785802eebc77f4cd1cbd09f1"
   FLUTTER_VERSION: "3.35.0"
   RUST_TOOLCHAIN: "1.91.0"
 
@@ -104,11 +106,11 @@ jobs:
       - name: Download PonyNotes-Cloud-New (for client-api dependency)
         run: |
           TARGET_DIR="${GITHUB_WORKSPACE}/../PonyNotes-Cloud-New"
-          curl -sL https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/refs/heads/main.tar.gz -o /tmp/cloud.tar.gz
-          tar -xzf /tmp/cloud.tar.gz -C /tmp 2>/dev/null || true
-          rm -f /tmp/PonyNotes-Cloud-New-main/nginx.conf
-          rm -rf /tmp/PonyNotes-Cloud-New-main/nginx
-          mv /tmp/PonyNotes-Cloud-New-main "$TARGET_DIR"
+          curl -fsSL --retry 3 "https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/${CLOUD_SDK_REF}.tar.gz" -o /tmp/cloud.tar.gz
+          tar -xzf /tmp/cloud.tar.gz -C /tmp
+          rm -f "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx.conf"
+          rm -rf "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx"
+          mv "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}" "$TARGET_DIR"
           rm /tmp/cloud.tar.gz
 
       - name: Download AppFlowy-Collab (for collab dependencies)
@@ -397,11 +399,11 @@ jobs:
       - name: Download PonyNotes-Cloud-New (for client-api dependency)
         run: |
           TARGET_DIR="${GITHUB_WORKSPACE}/../PonyNotes-Cloud-New"
-          curl -sL https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/refs/heads/main.tar.gz -o /tmp/cloud.tar.gz
-          tar -xzf /tmp/cloud.tar.gz -C /tmp 2>/dev/null || true
-          rm -f /tmp/PonyNotes-Cloud-New-main/nginx.conf
-          rm -rf /tmp/PonyNotes-Cloud-New-main/nginx
-          mv /tmp/PonyNotes-Cloud-New-main "$TARGET_DIR"
+          curl -fsSL --retry 3 "https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/${CLOUD_SDK_REF}.tar.gz" -o /tmp/cloud.tar.gz
+          tar -xzf /tmp/cloud.tar.gz -C /tmp
+          rm -f "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx.conf"
+          rm -rf "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx"
+          mv "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}" "$TARGET_DIR"
           rm /tmp/cloud.tar.gz
 
       - name: Download AppFlowy-Collab (for collab dependencies)

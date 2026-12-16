@@ -51,6 +51,8 @@ on:
         type: string
 
 env:
+  # 1.2.19 的文档同步恢复需要此版本的 client-api。
+  CLOUD_SDK_REF: "96a0919b41cc8652785802eebc77f4cd1cbd09f1"
   FLUTTER_VERSION: "3.35.1"  # Windows 官方清单无 3.35.0(仅 macOS/Linux 发布),用同系列 3.35.1
   RUST_TOOLCHAIN: "1.91.0"
   # 置 1 时把安装包/绿色版镜像到七牛 ci-mirror/<版本>/，规避国际链路限速
@@ -137,12 +139,12 @@ jobs:
         run: |
           echo "Downloading PonyNotes-Cloud-New via tarball..."
           TARGET_DIR="${GITHUB_WORKSPACE}/../PonyNotes-Cloud-New"
-          curl -sL \
+          curl -fsSL --retry 3 \
             -H "Authorization: token ${{ secrets.PRIVATE_REPO_TOKEN }}" \
-            https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/refs/heads/main.tar.gz \
+            "https://github.com/PonyNotes-IO/PonyNotes-Cloud-New/archive/${CLOUD_SDK_REF}.tar.gz" \
             -o /tmp/cloud.tar.gz
-          tar -xzf /tmp/cloud.tar.gz -C /tmp --exclude='PonyNotes-Cloud-New-main/nginx.conf' --exclude='PonyNotes-Cloud-New-main/nginx' || true
-          mv /tmp/PonyNotes-Cloud-New-main "$TARGET_DIR"
+          tar -xzf /tmp/cloud.tar.gz -C /tmp --exclude="PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx.conf" --exclude="PonyNotes-Cloud-New-${CLOUD_SDK_REF}/nginx"
+          mv "/tmp/PonyNotes-Cloud-New-${CLOUD_SDK_REF}" "$TARGET_DIR"
           rm /tmp/cloud.tar.gz
           echo "Downloaded to: $TARGET_DIR"
           ls -la "$TARGET_DIR/libs/client-api/"
