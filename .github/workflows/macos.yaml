@@ -26,6 +26,7 @@ on:
           - x86_64
           - aarch64
           - notary_check
+          - recover_universal_dmg
       internal_build:
         type: choice
         description: "Internal Build Type (1 for internal, 0 for external)"
@@ -72,6 +73,84 @@ env:
   MACOS_QINIU_MIRROR: "0"
 
 jobs:
+  recover_universal_dmg:
+    if: inputs.arch == 'recover_universal_dmg'
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    env:
+      SOURCE_ARTIFACT: "17839015964"
+      SOURCE_ARCHIVE_SHA256: "254b9b3e1425cfec87f38afd90d6d224a823a84813108dc46575d74e28f12a51"
+      OUTPUT_DMG: PonyNotes-1.2.20-macos-universal.dmg
+    steps:
+      - name: Restore and verify signed universal application
+        shell: bash
+        env:
+          ACTIONS_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fLSs --retry 3 --connect-timeout 15 --max-time 600 \
+            -H "Authorization: Bearer $ACTIONS_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/artifacts/${SOURCE_ARTIFACT}/zip" \
+            -o source.zip
+          printf '%s  source.zip\n' "$SOURCE_ARCHIVE_SHA256" | shasum -a 256 -c -
+          test "$(unzip -Z1 source.zip)" = PonyNotes-1.2.20-macos-universal.zip
+          unzip -p source.zip PonyNotes-1.2.20-macos-universal.zip > app.zip
+          mkdir stage
+          ditto -x -k app.zip stage
+          app=stage/PonyNotes.app
+          /usr/bin/codesign --verify --deep --strict "$app"
+          /usr/bin/codesign -dvv "$app" 2>&1 | grep -F 'Authority=Developer ID Application:'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = 1.2.20
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")" = 69
+          lipo "$app/Contents/MacOS/PonyNotes" -verify_arch arm64 x86_64
+          ln -s /Applications stage/Applications
+          hdiutil create -srcfolder stage -volname '小马笔记' -format UDZO -ov "$OUTPUT_DMG"
+      - name: Sign, notarize and verify recovered disk image
+        shell: bash
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          SIGNING_ID: ${{ secrets.MACOS_CODESIGN_ID }}
+          APPLE_NOTARY_USER: ${{ secrets.MACOS_NOTARY_USER }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PWD }}
+          APPLE_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for var in MACOS_CERTIFICATE_BASE64 P12_PASSWORD SIGNING_ID APPLE_NOTARY_USER APPLE_NOTARY_PASSWORD APPLE_TEAM_ID; do
+            test -n "${!var}"
+          done
+          work=$(mktemp -d)
+          keychain="$work/dmg.keychain-db"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          keychain_password=$(openssl rand -hex 24)
+          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 -D > "$work/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security default-keychain -s "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$work/certificate.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
+          codesign --force --timestamp --sign "$SIGNING_ID" "$OUTPUT_DMG"
+          codesign --verify --strict "$OUTPUT_DMG"
+          xcrun notarytool submit "$OUTPUT_DMG" --apple-id "$APPLE_NOTARY_USER" \
+            --team-id "$APPLE_TEAM_ID" --password "$APPLE_NOTARY_PASSWORD" --wait \
+            --timeout 25m --output-format json > "$work/notary.json"
+          jq -e '.status == "Accepted"' "$work/notary.json"
+          xcrun stapler staple "$OUTPUT_DMG"
+          xcrun stapler validate "$OUTPUT_DMG"
+          hdiutil verify "$OUTPUT_DMG"
+      - name: Upload recovered notarized DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUTPUT_DMG }}
+          path: ${{ env.OUTPUT_DMG }}
+          if-no-files-found: error
+          compression-level: 0
+
   notary_check:
     if: inputs.arch == 'notary_check'
     runs-on: macos-15-intel
@@ -1020,7 +1099,7 @@ jobs:
     # 通用包交叉编译两种架构，使用有容量的 Intel 构建机。
     runs-on: macos-15-intel
     # universal 需编译 x86_64+arm64 两架构再合并，给足时间；超时即快速失败。
-    timeout-minutes: 150
+    timeout-minutes: 210
 
     if: ${{ inputs.arch == 'All' || inputs.arch == 'universal' }}
 
@@ -1370,17 +1449,17 @@ jobs:
         working-directory: ${{ env.MACOS_APP_RELEASE_PATH }}
         run: zip --symlinks -qr ${{ env.MACOS_AARCH64_ZIP_NAME }} PonyNotes.app
 
-      - name: Upload ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.MACOS_AARCH64_ZIP_NAME }}
-          path: ${{ env.MACOS_APP_RELEASE_PATH }}/${{ env.MACOS_AARCH64_ZIP_NAME }}
-
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.MACOS_DMG_NAME }}.dmg
           path: ${{ env.MACOS_APP_RELEASE_PATH }}/${{ env.MACOS_DMG_NAME }}.dmg
+
+      - name: Upload ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.MACOS_AARCH64_ZIP_NAME }}
+          path: ${{ env.MACOS_APP_RELEASE_PATH }}/${{ env.MACOS_AARCH64_ZIP_NAME }}
 
       - name: Mirror artifacts to Qiniu
         if: env.MACOS_QINIU_MIRROR == '1'
