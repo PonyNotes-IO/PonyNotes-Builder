@@ -62,14 +62,14 @@ on:
         type: string
 
 env:
-  # 1.2.19 的文档同步恢复需要此版本的 client-api。
-  CLOUD_SDK_REF: "96a0919b41cc8652785802eebc77f4cd1cbd09f1"
+  # 单独交付包与客户端锁定兼容的 Cloud 接口。
+  CLOUD_SDK_REF: "dc9428241ef8e777e64d58c9821832927e5cb030"
   FLUTTER_VERSION: "3.35.0"
   RUST_TOOLCHAIN: "1.91.0"
   RUST_BACKTRACE: "1"
   # 置 1 时额外把产物镜像到七牛 ci-mirror/<版本>/，供国内线路快速取包，
   # 规避 GitHub artifacts CDN 国际链路限速（实测单连接仅 150~250 KB/s）。
-  MACOS_QINIU_MIRROR: "1"
+  MACOS_QINIU_MIRROR: "0"
 
 jobs:
   notary_check:
